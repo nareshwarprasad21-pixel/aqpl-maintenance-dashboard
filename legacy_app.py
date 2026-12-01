@@ -1268,13 +1268,28 @@ with T[5]:
             if machine_code=='ALL': return 'ALL MACHINES'
             machine_name=master_machine_names.get(str(machine_code),'')
             return f'{machine_name} | {machine_code}' if machine_name else str(machine_code)
-        f1,f2,f3,f4=st.columns(4); date_filter=f1.date_input('Report Date',value=TODAY,key='daily_report_date'); machine_filter=f2.selectbox('Machine Filter',daily_machine_filter_options,format_func=daily_machine_filter_label); type_filter=f3.selectbox('Work Type Filter',['ALL']+sorted(daily['Work Type'].dropna().unique().tolist())); status_filter=f4.selectbox('Status Filter',['ALL']+sorted(daily['Work Status'].dropna().unique().tolist()))
-        filtered=daily[daily['Date']==str(date_filter)]
+        daily_dates=pd.to_datetime(daily['Date'],errors='coerce').dropna()
+        history_from_default=daily_dates.min().date() if not daily_dates.empty else TODAY
+        history_to_default=daily_dates.max().date() if not daily_dates.empty else TODAY
+        f1,f2,f3,f4,f5=st.columns(5)
+        from_date=f1.date_input('From Date',value=history_from_default,key='daily_history_from_date')
+        to_date=f2.date_input('To Date',value=history_to_default,key='daily_history_to_date')
+        machine_filter=f3.selectbox('Machine Filter',daily_machine_filter_options,format_func=daily_machine_filter_label)
+        type_filter=f4.selectbox('Work Type Filter',['ALL']+sorted(daily['Work Type'].dropna().unique().tolist()))
+        status_filter=f5.selectbox('Status Filter',['ALL']+sorted(daily['Work Status'].dropna().unique().tolist()))
+        filtered=daily.copy()
+        filtered['_history_date']=pd.to_datetime(filtered['Date'],errors='coerce').dt.date
+        if from_date>to_date:
+            st.error('From Date, To Date से आगे नहीं हो सकती।')
+            filtered=filtered.iloc[0:0]
+        else:
+            filtered=filtered[(filtered['_history_date']>=from_date)&(filtered['_history_date']<=to_date)]
         if machine_filter!='ALL':filtered=filtered[filtered['Machine Code']==machine_filter]
         if type_filter!='ALL':filtered=filtered[filtered['Work Type']==type_filter]
         if status_filter!='ALL':filtered=filtered[filtered['Work Status']==status_filter]
-        st.dataframe(filtered.drop(columns=['ID']),use_container_width=True,hide_index=True)
-        st.download_button('⬇️ Download Filtered Daily Work CSV',data=filtered.drop(columns=['ID']).to_csv(index=False).encode('utf-8-sig'),file_name=f'Daily_Maintenance_Work_{date_filter}.csv',mime='text/csv',use_container_width=True)
+        filtered_display=filtered.drop(columns=['ID','_history_date'])
+        st.dataframe(filtered_display,use_container_width=True,hide_index=True)
+        st.download_button('⬇️ Download Filtered Daily Work CSV',data=filtered_display.to_csv(index=False).encode('utf-8-sig'),file_name=f'Daily_Maintenance_Work_{from_date}_{to_date}.csv',mime='text/csv',use_container_width=True)
         st.markdown('#### ✏️ Edit / Delete Saved Entry'); selected_daily=st.selectbox('Select Daily Work Job ID',daily['Job ID'].tolist(),key='daily_manage_id'); selected_row=daily[daily['Job ID']==selected_daily].iloc[0]
         history_edit_row=q('select start_dt,restart_dt,remark from history where job_id=?',(selected_daily,)).iloc[0]
         edit_meta=daily_log_details(history_edit_row.remark)
