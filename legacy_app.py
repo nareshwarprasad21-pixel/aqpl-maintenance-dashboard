@@ -1258,7 +1258,17 @@ with T[5]:
     st.markdown('### 📚 Saved Daily Work'); daily=daily_log_frame()
     if daily.empty:st.info('अभी कोई Daily Work entry saved नहीं है।')
     else:
-        f1,f2,f3,f4=st.columns(4); date_filter=f1.date_input('Report Date',value=TODAY,key='daily_report_date'); machine_filter=f2.selectbox('Machine Filter',['ALL']+sorted(daily['Machine Code'].dropna().unique().tolist())); type_filter=f3.selectbox('Work Type Filter',['ALL']+sorted(daily['Work Type'].dropna().unique().tolist())); status_filter=f4.selectbox('Status Filter',['ALL']+sorted(daily['Work Status'].dropna().unique().tolist()))
+        # Keep the history filter complete: show every mapped machine from the
+        # Machine Master, plus any manual/facility codes already saved in logs.
+        master_machine_codes=MACH['machine_code'].dropna().astype(str).tolist()
+        logged_machine_codes=daily['Machine Code'].dropna().astype(str).tolist()
+        daily_machine_filter_options=['ALL']+sorted(set(master_machine_codes+logged_machine_codes))
+        master_machine_names=dict(zip(MACH['machine_code'].astype(str),MACH['machine_name'].astype(str)))
+        def daily_machine_filter_label(machine_code):
+            if machine_code=='ALL': return 'ALL MACHINES'
+            machine_name=master_machine_names.get(str(machine_code),'')
+            return f'{machine_name} | {machine_code}' if machine_name else str(machine_code)
+        f1,f2,f3,f4=st.columns(4); date_filter=f1.date_input('Report Date',value=TODAY,key='daily_report_date'); machine_filter=f2.selectbox('Machine Filter',daily_machine_filter_options,format_func=daily_machine_filter_label); type_filter=f3.selectbox('Work Type Filter',['ALL']+sorted(daily['Work Type'].dropna().unique().tolist())); status_filter=f4.selectbox('Status Filter',['ALL']+sorted(daily['Work Status'].dropna().unique().tolist()))
         filtered=daily[daily['Date']==str(date_filter)]
         if machine_filter!='ALL':filtered=filtered[filtered['Machine Code']==machine_filter]
         if type_filter!='ALL':filtered=filtered[filtered['Work Type']==type_filter]
