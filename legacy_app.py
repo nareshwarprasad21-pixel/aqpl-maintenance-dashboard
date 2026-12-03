@@ -1416,6 +1416,68 @@ with T[6]:
             type='primary',on_click='ignore',use_container_width=True
         )
         st.caption(f'इस PDF में {mr.machine_name} की सभी saved {activity_type} history entries शामिल हैं।')
+        st.markdown('#### ✏️ Edit / Add Information to Saved Entry')
+        st.caption('Existing Job ID चुनें। पुरानी जानकारी form में आ जाएगी; आवश्यक जानकारी जोड़कर Update History दबाएँ। Job ID नहीं बदलेगा और duplicate entry नहीं बनेगी।')
+        edit_options=[f"{r.job_id} | {str(_value_or(r.problem,'Maintenance entry'))[:60]}" for _,r in history_view.iterrows()]
+        selected_edit=st.selectbox('Select Job ID to edit',edit_options,key=f'history_edit_pick_{code}_{activity_type}')
+        edit_job_id=selected_edit.split(' | ')[0]
+        edit_history=q('select job_id,start_dt,problem,action_taken,restart_dt,remark from history where job_id=? order by id desc',(edit_job_id,))
+        edit_job=q('select hot_work,height_work from jobs where job_id=?',(edit_job_id,))
+        edit_breakdown=q('select cause,spares from breakdowns where job_id=? order by id desc',(edit_job_id,)) if activity_type=='BM' else pd.DataFrame()
+        if len(edit_history):
+            eh=edit_history.iloc[0]
+            edit_start=pd.to_datetime(eh.start_dt,errors='coerce')
+            edit_restart=pd.to_datetime(eh.restart_dt,errors='coerce')
+            if pd.isna(edit_start): edit_start=datetime.now()
+            if pd.isna(edit_restart): edit_restart=edit_start
+            current_hot=bool(int(_value_or(edit_job.iloc[0].hot_work,0))) if len(edit_job) else False
+            current_height=bool(int(_value_or(edit_job.iloc[0].height_work,0))) if len(edit_job) else False
+            current_cause=str(_value_or(edit_breakdown.iloc[0].cause,'')) if len(edit_breakdown) else ''
+            current_spares=str(_value_or(edit_breakdown.iloc[0].spares,'')) if len(edit_breakdown) else ''
+            with st.form(f'edit_history_form_{history_key}_{edit_job_id}'):
+                st.text_input('Job / Work Order ID',value=edit_job_id,disabled=True)
+                ec1,ec2=st.columns(2)
+                edit_start_date=ec1.date_input('Start Date',value=edit_start.date())
+                edit_start_time=ec2.time_input('Start Time',value=edit_start.time().replace(second=0,microsecond=0))
+                edit_problem=st.text_area('Problem / Maintenance Activity',value=str(_value_or(eh.problem,'')))
+                edit_action=st.text_area('Action Taken / Work Done',value=str(_value_or(eh.action_taken,'')),help='पुरानी जानकारी को रहने दें और नई जानकारी नीचे/आगे जोड़ सकते हैं।')
+                er1,er2=st.columns(2)
+                edit_restart_date=er1.date_input('Restart / Completion Date',value=edit_restart.date())
+                edit_restart_time=er2.time_input('Restart / Completion Time',value=edit_restart.time().replace(second=0,microsecond=0))
+                edit_remark=st.text_area('Remark / Observation',value=str(_value_or(eh.remark,'')),help='Additional observation या follow-up information यहाँ जोड़ें।')
+                if activity_type=='BM':
+                    eb1,eb2=st.columns(2)
+                    edit_cause=eb1.text_input('Breakdown Cause / Suspected Cause',value=current_cause)
+                    edit_spares=eb2.text_input('Spares / Material Used',value=current_spares)
+                else: edit_cause=''; edit_spares=''
+                ep1,ep2=st.columns(2)
+                edit_hot=ep1.checkbox('🔥 Hot Work',value=current_hot)
+                edit_height=ep2.checkbox('🪜 Work at Height',value=current_height)
+                update_history=st.form_submit_button('💾 Update History',type='primary',use_container_width=True)
+            if update_history:
+                edit_start_dt=datetime.combine(edit_start_date,edit_start_time)
+                edit_restart_dt=datetime.combine(edit_restart_date,edit_restart_time)
+                if edit_restart_dt<edit_start_dt: st.error('Restart / Completion Date-Time, Start Date-Time से पहले नहीं हो सकती।')
+                elif not edit_problem.strip(): st.error('Problem / Maintenance Activity field is required.')
+                elif not edit_action.strip(): st.error('Action Taken / Work Done field is required.')
+                else:
+                    edit_start_iso=edit_start_dt.isoformat(timespec='minutes'); edit_restart_iso=edit_restart_dt.isoformat(timespec='minutes')
+                    edit_downtime=round((edit_restart_dt-edit_start_dt).total_seconds()/3600,2)
+                    execsql('update history set start_dt=?,problem=?,action_taken=?,restart_dt=?,remark=? where job_id=?',(edit_start_iso,edit_problem.strip(),edit_action.strip(),edit_restart_iso,edit_remark.strip(),edit_job_id))
+                    execsql('update jobs set opened_at=?,problem=?,closed_at=?,hot_work=?,height_work=? where job_id=?',(edit_start_iso,edit_problem.strip(),edit_restart_iso,int(edit_hot),int(edit_height),edit_job_id))
+                    execsql('update permits set activity=? where job_id=?',(edit_problem.strip(),edit_job_id))
+                    existing_hot=q('select id from permits where job_id=? and permit_type=?',(edit_job_id,'HOT WORK'))
+                    existing_height=q('select id from permits where job_id=? and permit_type=?',(edit_job_id,'HEIGHT WORK'))
+                    if edit_hot and not len(existing_hot): execsql('insert into permits(permit_no,job_id,permit_type,machine_code,activity,status) values(?,?,?,?,?,?)',(new_id('HWP'),edit_job_id,'HOT WORK',code,edit_problem.strip(),'DRAFT'))
+                    if edit_height and not len(existing_height): execsql('insert into permits(permit_no,job_id,permit_type,machine_code,activity,status) values(?,?,?,?,?,?)',(new_id('HTP'),edit_job_id,'HEIGHT WORK',code,edit_problem.strip(),'DRAFT'))
+                    if activity_type=='BM':
+                        execsql('update breakdowns set failure=?,cause=?,downtime_hr=?,spares=?,action=? where job_id=?',(edit_problem.strip(),edit_cause.strip(),edit_downtime,edit_spares.strip(),edit_action.strip(),edit_job_id))
+                        execsql('update breakdown_activity_log set activity_dt=?,failure=?,cause=?,action=?,spares=?,downtime_hr=?,remark=? where job_id=?',(edit_start_iso,edit_problem.strip(),edit_cause.strip(),edit_action.strip(),edit_spares.strip(),edit_downtime,edit_remark.strip(),edit_job_id))
+                        execsql('update whywhy set problem=? where job_id=?',(edit_problem.strip(),edit_job_id))
+                    st.session_state[f'history_edit_flash_{code}_{activity_type}']=f'{edit_job_id} successfully updated. Existing record में नई information save हो गई है।'
+                    st.rerun()
+        edit_flash_key=f'history_edit_flash_{code}_{activity_type}'
+        if edit_flash_key in st.session_state: st.success(st.session_state.pop(edit_flash_key))
         st.markdown('#### 🗑️ Delete Saved Entry')
         delete_options=[f"{r.job_id} | {str(_value_or(r.problem,'Maintenance entry'))[:60]}" for _,r in history_view.iterrows()]
         selected_delete=st.selectbox('Select Job ID to delete',delete_options,key=f'history_delete_pick_{code}_{activity_type}')
