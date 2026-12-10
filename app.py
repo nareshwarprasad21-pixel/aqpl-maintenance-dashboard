@@ -46,6 +46,12 @@ if _classification_anchor in source: source=source.replace(_classification_ancho
 # Force Streamlit to reload updated PM checklist JSON after TOMRA colour-sorter template changes.
 source=source.replace("STATIC_MACH,PLAN,CHECKS=load_static('2026-09-06-pm-plan-2026-27-v2')","STATIC_MACH,PLAN,CHECKS=load_static('2026-10-09-color-sorter-v5')",1)
 
+# DG Set utility PM checklist and default machine mapping.
+_dg_anchor="STATIC_MACH,PLAN,CHECKS=load_static('2026-10-09-color-sorter-v5')"
+_dg_points=['Check engine oil level and leakage.','Check coolant level and radiator condition.','Check diesel level and fuel line leakage.','Check air filter condition and clean if required.','Check battery voltage, terminals and charging system.','Check fan belt condition and tension.','Check abnormal noise and vibration.','Check output voltage, frequency and load current.','Check earthing, electrical connections and control panel.','Check DG starting, running and safety protection system.']
+source=source.replace(_dg_anchor,_dg_anchor+"\nCHECKS['DG Set - Utility']="+repr(_dg_points),1)
+source=source.replace("def checklist_for(code):","def checklist_for(code):\n    if code=='AQPL/DG':return 'DG Set - Utility'",1)
+
 # PM Action / Remark smart + saved suggestions for all machines/checkpoints.
 old_block="""        results=[]
         with st.form(f'pmform_{pm_key}'):
