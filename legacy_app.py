@@ -746,13 +746,6 @@ with T[0]:
     ov3.markdown(f'<div class="kpi red"><span class="sub">Open Breakdowns</span><br><b>{len(open_bm)}</b><br><span class="sub">Needs attention</span></div>',unsafe_allow_html=True)
     ov4.markdown(f'<div class="kpi green"><span class="sub">Pending Jobs</span><br><b>{len(pending_jobs)}</b><br><span class="sub">Planned / in progress</span></div>',unsafe_allow_html=True)
 
-    st.markdown('### ⚡ Quick Access')
-    qa1,qa2,qa3,qa4 = st.columns(4)
-    qa1.markdown('<div class="flow"><b>🚨 New Breakdown</b><br><span class="sub">Open the Breakdown tab to record failure, downtime and action.</span></div>',unsafe_allow_html=True)
-    qa2.markdown('<div class="flow"><b>✅ PM Check Sheet</b><br><span class="sub">Open PM Check Sheet to inspect, save and generate records.</span></div>',unsafe_allow_html=True)
-    qa3.markdown('<div class="flow"><b>📝 Daily Work Log</b><br><span class="sub">Record machine-wise maintenance work completed by the team.</span></div>',unsafe_allow_html=True)
-    qa4.markdown('<div class="flow"><b>📋 Daily Job Plan</b><br><span class="sub">Review planned, pending and completed maintenance jobs.</span></div>',unsafe_allow_html=True)
-
     left_home,right_home = st.columns([1.45,1])
     with left_home:
         st.markdown('### 🗓️ Today / Upcoming Maintenance')
